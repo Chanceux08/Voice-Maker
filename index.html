@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voice Maker · Story Video Studio</title>
+<meta name="description" content="Turn a Story Video Studio voice job into one voice-over file with free VoxCPM2 voices.">
+<style>
+  :root {
+    --bg: #0f1117; --card: #181b24; --line: #2a2f3d; --text: #e9ecf3; --muted: #9aa3b5;
+    --accent: #ff4d5e; --ok: #3ccf91; --warn: #f5b942; --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 18px 16px 60px; }
+  h1 { font-size: 1.45rem; margin: 6px 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: .95rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 14px 0; }
+  .step { font-weight: 700; margin: 0 0 8px; }
+  .step span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: .8rem; margin-right: 8px; }
+  textarea { width: 100%; min-height: 120px; background: #0b0d12; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; resize: vertical; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 13px 16px; cursor: pointer; background: var(--accent); color: #fff; width: 100%; margin-top: 10px; }
+  button.secondary { background: #2a2f3d; color: var(--text); font-weight: 600; }
+  button.small { width: auto; padding: 7px 11px; margin: 0; font-size: .85rem; border-radius: 9px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .msg { margin-top: 10px; font-size: .92rem; color: var(--muted); }
+  .msg.err { color: var(--bad); }
+  .speaker { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+  .speaker:first-child { border-top: 0; }
+  .speaker b { display: block; }
+  .speaker small { color: var(--muted); display: block; }
+  .speaker label { white-space: nowrap; color: var(--muted); font-size: .8rem; text-align: right; }
+  .speaker input { display: none; }
+  .speaker .pick { display: inline-block; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+  .speaker .pick.on { border-color: var(--ok); color: var(--ok); }
+  ol { padding: 0; margin: 0; list-style: none; counter-reset: n; }
+  li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+  li:first-child { border-top: 0; }
+  li::before { counter-increment: n; content: counter(n); color: var(--muted); font-weight: 700; text-align: center; }
+  li .who { font-weight: 700; font-size: .8rem; color: var(--muted); }
+  li .st { font-size: .8rem; white-space: nowrap; }
+  .st.wait { color: var(--muted); } .st.busy { color: var(--warn); } .st.done { color: var(--ok); } .st.fail { color: var(--bad); }
+  audio { width: 100%; margin-top: 10px; }
+  .bar { height: 8px; background: #0b0d12; border-radius: 6px; overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  details { color: var(--muted); font-size: .88rem; }
+  summary { cursor: pointer; }
+  a { color: #8fb4ff; }
+  .hidden { display: none !important; }
+  footer { color: var(--muted); font-size: .78rem; margin-top: 26px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎙️ Voice Maker</h1>
+  <p class="sub">Free, natural voices (including Tagalog) for your Story Video Studio videos. Works in a phone browser.</p>
+
+  <section class="card">
+    <p class="step"><span>1</span>Paste the voice job from Claude</p>
+    <textarea id="job" placeholder='Paste the whole VOICE JOB block here. It starts with {"voicejob":1, ...'></textarea>
+    <div class="row">
+      <button class="secondary" id="pasteBtn" type="button">📋 Paste</button>
+      <button class="secondary" id="clearBtn" type="button">Clear</button>
+    </div>
+    <div class="msg" id="jobMsg"></div>
+  </section>
+
+  <section class="card hidden" id="speakersCard">
+    <p class="step"><span>2</span>Characters</p>
+    <div id="speakers"></div>
+    <details style="margin-top:8px">
+      <summary>Same voices as a past episode?</summary>
+      <p>Tap <b>Use saved voice</b> next to a character and pick the voice file you downloaded last time (for example <i>Mara.wav</i>). Without one, a new voice is made from the description.</p>
+    </details>
+  </section>
+
+  <section class="card hidden" id="linesCard">
+    <p class="step"><span>3</span>Make the voices</p>
+    <ol id="lines"></ol>
+    <div class="bar"><div id="bar"></div></div>
+    <button id="makeBtn" type="button">✨ Make all voices</button>
+    <div class="msg" id="makeMsg"></div>
+  </section>
+
+  <section class="card hidden" id="outCard">
+    <p class="step"><span>4</span>Send it to Claude</p>
+    <audio id="player" controls></audio>
+    <button id="shareBtn" type="button" class="hidden">📤 Share to the Claude app</button>
+    <button id="dlBtn" type="button">⬇️ Download voice-over</button>
+    <p class="msg">Then upload the file in the same Claude chat and say: <b>"Heto na ang voice-over. Gawin mo na ang video."</b></p>
+    <details>
+      <summary>Keep the character voices for the next episode</summary>
+      <div id="voiceDl" style="margin-top:8px"></div>
+    </details>
+  </section>
+
+  <details class="card">
+    <summary>How it works / tips</summary>
+    <ul>
+      <li>Each line is spoken by <a href="https://huggingface.co/openbmb/VoxCPM2" target="_blank" rel="noopener">VoxCPM2</a> (open-source, Apache-2.0, free for commercial use) through its free official demo by OpenBMB.</li>
+      <li>A character's first line creates their voice; their other lines copy it, so the voice stays the same.</li>
+      <li>All lines are joined into one file with a short pause between them, so Claude can split them again.</li>
+      <li>The demo is free and shared. If it's busy, a line is retried; you can also tap ↻ on a line to make it again.</li>
+      <li>Your text goes only to the VoxCPM2 demo. This page keeps nothing.</li>
+    </ul>
+  </details>
+
+  <footer>Voice Maker for the Story Video Studio skill · voices by VoxCPM2 (OpenBMB, Apache-2.0)</footer>
+</main>
+
+<script>
+(() => {
+  const API = 'https://openbmb-voxcpm-demo.hf.space/gradio_api';
+  const OUT_SR = 24000;
+  const $ = (id) => document.getElementById(id);
+  let job = null;            // parsed voice job
+  let clips = [];            // Float32Array per line (OUT_SR)
+  let refs = {};             // speaker -> {file: Blob, data: gradio FileData | null}
+  let firstClip = {};        // speaker -> Float32Array (their designed voice)
+  let busy = false;
+  let actx = null;
+
+  // ---------------------------------------------------------------- job parsing
+  function parseJob(raw) {
+    const t = (raw || '').trim();
+    const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a < 0 || b < a) throw new Error('No voice job found. Copy the whole block that starts with {"voicejob":1');
+    const j = JSON.parse(t.slice(a, b + 1));
+    if (!Array.isArray(j.lines) || !j.lines.length) throw new Error('The voice job has no lines.');
+    j.voices = j.voices || {};
+    j.gap = Math.min(3, Math.max(1.0, +j.gap || 1.2));
+    j.lines = j.lines.map((l) => ({ who: String(l.who || 'Narrator'), text: String(l.text || '').trim(), style: String(l.style || '') }))
+                     .filter((l) => l.text);
+    return j;
+  }
+
+  function onJobChange() {
+    $('jobMsg').className = 'msg';
+    $('jobMsg').textContent = '';
+    try {
+      if (!$('job').value.trim()) { showJob(null); return; }
+      job = parseJob($('job').value);
+      $('jobMsg').textContent = `✅ "${job.title || 'Untitled'}": ${job.lines.length} lines, ${Object.keys(speakersOf(job)).length} voices.`;
+      showJob(job);
+    } catch (e) {
+      job = null; showJob(null);
+      $('jobMsg').className = 'msg err';
+      $('jobMsg').textContent = '⚠️ ' + (e.message.startsWith('Unexpected') || e.message.includes('JSON') ? 'The pasted text is incomplete. Copy the whole voice job block again.' : e.message);
+    }
+  }
+
+  function speakersOf(j) {
+    const s = {};
+    j.lines.forEach((l) => { s[l.who] = j.voices[l.who] || ''; });
+    return s;
+  }
+
+  function showJob(j) {
+    clips = []; refs = {}; firstClip = {};
+    ['speakersCard', 'linesCard'].forEach((id) => $(id).classList.toggle('hidden', !j));
+    $('outCard').classList.add('hidden');
+    $('bar').style.width = '0';
+    $('makeMsg').textContent = '';
+    if (!j) return;
+    const sp = $('speakers'); sp.innerHTML = '';
+    Object.entries(speakersOf(j)).forEach(([who, desc], i) => {
+      const d = document.createElement('div');
+      d.className = 'speaker';
+      d.innerHTML = `<div><b></b><small></small></div><label><input type="file" accept="audio/*,.wav,.mp3,.m4a"><span class="pick">Use saved voice</span></label>`;
+      d.querySelector('b').textContent = who;
+      d.querySelector('small').textContent = desc || '(no description - a default voice is used)';
+      const inp = d.querySelector('input'), pick = d.querySelector('.pick');
+      inp.addEventListener('change', () => {
+        const f = inp.files[0];
+        if (f) { refs[who] = { file: f, data: null }; pick.textContent = '✓ ' + f.name.slice(0, 18); pick.classList.add('on'); }
+      });
+      sp.appendChild(d);
+    });
+    const ol = $('lines'); ol.innerHTML = '';
+    j.lines.forEach((l, i) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<div><div class="who"></div><div class="tx"></div></div><div><span class="st wait">waiting</span> <button class="small secondary redo hidden" type="button" title="Make this line again">↻</button></div>`;
+      li.querySelector('.who').textContent = l.who + (l.style ? ' · ' + l.style : '');
+      li.querySelector('.tx').textContent = l.text;
+      li.querySelector('.redo').addEventListener('click', () => redo(i));
+      ol.appendChild(li);
+    });
+    $('makeBtn').disabled = false;
+  }
+
+  function setStatus(i, cls, txt) {
+    const li = $('lines').children[i]; if (!li) return;
+    const st = li.querySelector('.st'); st.className = 'st ' + cls; st.textContent = txt;
+    li.querySelector('.redo').classList.toggle('hidden', !(cls === 'done' || cls === 'fail') || busy);
+  }
+
+  // ---------------------------------------------------------------- VoxCPM2 demo API
+  async function generate(text, control, refData) {
+    const r = await fetch(API + '/call/generate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: [text, control || '', refData || null, false, '', 2.0, false, false] }),
+    });
+    if (!r.ok) throw new Error('demo answered ' + r.status);
+    const { event_id } = await r.json();
+    const s = await fetch(`${API}/call/generate/${event_id}`);
+    const body = await s.text();
+    let ev = null, url = null, err = null;
+    for (const line of body.split('\n')) {
+      if (line.startsWith('event:')) ev = line.slice(6).trim();
+      else if (line.startsWith('data:') && ev === 'complete') { try { url = JSON.parse(line.slice(5))[0].url; } catch (e) {} }
+      else if (line.startsWith('data:') && ev === 'error') err = line.slice(5).trim();
+    }
+    if (!url) throw new Error(err && err !== 'null' ? 'demo error: ' + err.slice(0, 120) : 'the demo is busy');
+    const a = await fetch(url);
+    if (!a.ok) throw new Error('could not download the audio');
+    return decode(await a.arrayBuffer());
+  }
+
+  async function upload(blob, name) {
+    const fd = new FormData();
+    fd.append('files', blob, name);
+    const r = await fetch(API + '/upload', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error('voice upload failed (' + r.status + ')');
+    const p = (await r.json())[0];
+    return { path: p, meta: { _type: 'gradio.FileData' }, orig_name: name };
+  }
+
+  async function withRetry(fn, onTry) {
+    let last;
+    for (let k = 0; k < 4; k++) {
+      try { return await fn(); } catch (e) { last = e; onTry && onTry(k + 1, e); await sleep(3000 * (k + 1)); }
+    }
+    throw last;
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------------------------------------------------------------- audio helpers
+  async function decode(buf) {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const ab = await new Promise((res, rej) => actx.decodeAudioData(buf, res, rej));
+    return capPauses(trim(await resample(ab, OUT_SR)));
+  }
+
+  // Shorten long silences inside a line so the pauses BETWEEN lines are always the longest ones.
+  function capPauses(a, maxGap = 0.45) {
+    const win = Math.round(0.01 * OUT_SR), keep = Math.round(maxGap / 0.01);
+    const out = []; let quiet = 0;
+    for (let i = 0; i < a.length; i += win) {
+      const f = a.subarray(i, Math.min(a.length, i + win));
+      let e = 0; for (const x of f) e += x * x;
+      const silent = Math.sqrt(e / f.length) < 0.012;
+      quiet = silent ? quiet + 1 : 0;
+      if (!silent || quiet <= keep) out.push(f);
+    }
+    const r = new Float32Array(out.reduce((n, f) => n + f.length, 0)); let o = 0;
+    out.forEach((f) => { r.set(f, o); o += f.length; });
+    return r;
+  }
+
+  async function resample(ab, sr) {
+    const n = Math.ceil(ab.duration * sr);
+    const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, n, sr);
+    const src = oc.createBufferSource(); src.buffer = ab; src.connect(oc.destination); src.start();
+    const out = await oc.startRendering();
+    return out.getChannelData(0).slice();
+  }
+
+  function trim(a, thr = 0.01) {
+    let s = 0, e = a.length - 1;
+    while (s < a.length && Math.abs(a[s]) < thr) s++;
+    while (e > s && Math.abs(a[e]) < thr) e--;
+    const pad = Math.round(0.03 * OUT_SR);
+    return a.slice(Math.max(0, s - pad), Math.min(a.length, e + pad));
+  }
+
+  function wav(samples, sr = OUT_SR, cues = []) {
+    let peak = 0; for (const x of samples) peak = Math.max(peak, Math.abs(x));
+    const g = peak > 0 ? Math.min(4, 0.9 / peak) : 1;
+    const cueLen = cues.length ? 12 + 24 * cues.length : 0;   // 'cue ' chunk: exact line starts for the skill
+    const buf = new ArrayBuffer(44 + samples.length * 2 + cueLen), v = new DataView(buf);
+    const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2 + cueLen, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true);
+    v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data');
+    v.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i] * g)) * 32767, true);
+    if (cues.length) {
+      let o = 44 + samples.length * 2;
+      w(o, 'cue '); v.setUint32(o + 4, 4 + 24 * cues.length, true); v.setUint32(o + 8, cues.length, true); o += 12;
+      cues.forEach((pos, k) => {
+        v.setUint32(o, k + 1, true); v.setUint32(o + 4, pos, true); w(o + 8, 'data');
+        v.setUint32(o + 12, 0, true); v.setUint32(o + 16, 0, true); v.setUint32(o + 20, pos, true); o += 24;
+      });
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  // ---------------------------------------------------------------- making lines
+  async function makeLine(i) {
+    const l = job.lines[i];
+    const desc = job.voices[l.who] || '';
+    setStatus(i, 'busy', 'making…');
+    const onTry = (k) => setStatus(i, 'busy', `busy, retry ${k}…`);
+    let a;
+    if (refs[l.who]) {                                   // copy an existing voice
+      const ref = refs[l.who];
+      if (!ref.data) ref.data = await withRetry(() => upload(ref.file, (l.who.replace(/\W+/g, '_') || 'voice') + '.wav'), onTry);
+      a = await withRetry(() => generate(l.text, l.style, ref.data), onTry);
+    } else {                                             // design a new voice from the description
+      const control = [desc, l.style].filter(Boolean).join(', ');
+      a = await withRetry(() => generate(l.text, control, null), onTry);
+      firstClip[l.who] = a;
+      refs[l.who] = { file: wav(a), data: null };        // later lines copy this voice
+    }
+    clips[i] = a;
+    setStatus(i, 'done', `✓ ${(a.length / OUT_SR).toFixed(1)}s`);
+  }
+
+  async function makeAll() {
+    if (!job || busy) return;
+    busy = true; $('makeBtn').disabled = true; $('outCard').classList.add('hidden');
+    $('makeMsg').className = 'msg'; $('makeMsg').textContent = 'Making voices… keep this page open (about 10-30 seconds per line).';
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();   // unlock audio on tap (iPhone)
+    let fails = 0;
+    for (let i = 0; i < job.lines.length; i++) {
+      $('bar').style.width = (100 * i / job.lines.length) + '%';
+      if (clips[i]) { setStatus(i, 'done', `✓ ${(clips[i].length / OUT_SR).toFixed(1)}s`); continue; }
+      try { await makeLine(i); } catch (e) { fails++; setStatus(i, 'fail', '✗ failed'); console.error(e); }
+    }
+    busy = false;
+    $('bar').style.width = '100%';
+    for (let i = 0; i < job.lines.length; i++) setStatus(i, clips[i] ? 'done' : 'fail', clips[i] ? `✓ ${(clips[i].length / OUT_SR).toFixed(1)}s` : '✗ failed');
+    if (fails) {
+      $('makeMsg').className = 'msg err';
+      $('makeMsg').textContent = `${fails} line(s) failed - the free demo may be busy. Tap "Make all voices" again in a minute; finished lines are kept.`;
+      $('makeBtn').disabled = false; $('makeBtn').textContent = '↻ Try the failed lines again';
+      return;
+    }
+    $('makeMsg').textContent = '✅ All voices made. Listen below, then send the file to Claude.';
+    $('makeBtn').disabled = false; $('makeBtn').textContent = '✨ Make all voices again (new takes)';
+    $('makeBtn').onclick = () => { clips = []; makeAll(); };
+    finish();
+  }
+
+  async function redo(i) {
+    if (busy) return;
+    busy = true;
+    try { clips[i] = null; await makeLine(i); } catch (e) { setStatus(i, 'fail', '✗ failed'); }
+    busy = false;
+    setStatus(i, clips[i] ? 'done' : 'fail', clips[i] ? `✓ ${(clips[i].length / OUT_SR).toFixed(1)}s` : '✗ failed');
+    if (clips.filter(Boolean).length === job.lines.length) finish();
+  }
+
+  let outBlob = null, outName = 'voiceover.wav';
+  function finish() {
+    const gap = new Float32Array(Math.round(job.gap * OUT_SR));
+    const lead = new Float32Array(Math.round(0.4 * OUT_SR));
+    const parts = [lead], cues = [];
+    let pos = lead.length;
+    clips.forEach((c) => { cues.push(pos); parts.push(c, gap); pos += c.length + gap.length; });
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    const all = new Float32Array(total); let o = 0;
+    parts.forEach((p) => { all.set(p, o); o += p.length; });
+    outBlob = wav(all, OUT_SR, cues);
+    outName = ((job.title || 'story').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'story') + '-voiceover.wav';
+    $('player').src = URL.createObjectURL(outBlob);
+    $('outCard').classList.remove('hidden');
+    const file = new File([outBlob], outName, { type: 'audio/wav' });
+    $('shareBtn').classList.toggle('hidden', !(navigator.canShare && navigator.canShare({ files: [file] })));
+    const vd = $('voiceDl'); vd.innerHTML = '';
+    Object.entries(firstClip).forEach(([who, a]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary';
+      b.textContent = '⬇️ ' + who + '.wav';
+      b.onclick = () => save(wav(a), who.replace(/[^\w\- ]+/g, '') + '.wav');
+      vd.appendChild(b);
+    });
+    if (!vd.children.length) vd.textContent = 'These characters already used saved voices.';
+    window.__voiceMakerResult = outBlob;   // for automated tests
+    $('outCard').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function save(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  // ---------------------------------------------------------------- wiring
+  $('job').addEventListener('input', onJobChange);
+  $('pasteBtn').addEventListener('click', async () => {
+    try { $('job').value = await navigator.clipboard.readText(); onJobChange(); }
+    catch (e) { $('job').focus(); $('jobMsg').textContent = 'Long-press the box and choose Paste.'; }
+  });
+  $('clearBtn').addEventListener('click', () => { $('job').value = ''; onJobChange(); });
+  $('makeBtn').onclick = makeAll;
+  $('dlBtn').addEventListener('click', () => outBlob && save(outBlob, outName));
+  $('shareBtn').addEventListener('click', async () => {
+    try { await navigator.share({ files: [new File([outBlob], outName, { type: 'audio/wav' })], title: outName }); } catch (e) {}
+  });
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash.includes('voicejob')) { $('job').value = hash; onJobChange(); }
+})();
+</script>
+</body>
+</html>
